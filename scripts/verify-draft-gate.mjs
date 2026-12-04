@@ -29,6 +29,7 @@ async function main() {
     console.log(`draft gate passed: https://${name}.kylieski.workers.dev`)
   } catch (error) {
     console.error(`draft gate FAILED: https://${name}.kylieski.workers.dev`)
+    console.error(`reason: ${error.message}`)
     if (flags.includes('--delete-on-failure')) {
       try {
         await deleteIsolatedWorker(name)

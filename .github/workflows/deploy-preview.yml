@@ -7,7 +7,9 @@ on:
 
 concurrency:
   group: preview-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # Share the teardown lock without cancelling an in-flight delete. A reopened
+  # PR must redeploy only after its previous teardown has fully completed.
+  cancel-in-progress: false
 
 jobs:
   deploy:

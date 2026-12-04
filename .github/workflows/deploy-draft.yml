@@ -8,7 +8,8 @@ on:
 
 concurrency:
   group: draft-${{ github.ref }}
-  cancel-in-progress: true
+  # A recreated branch must wait for any in-flight teardown to finish.
+  cancel-in-progress: false
 
 jobs:
   deploy:

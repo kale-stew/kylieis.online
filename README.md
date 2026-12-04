@@ -19,10 +19,31 @@ npm run build      # static assets
 npm run deploy     # build + wrangler deploy
 ```
 
+## draft previews
+
+use `npm run deploy:draft -- --name=my-draft` for an isolated Access-protected
+preview. local draft deployment requires `CLOUDFLARE_API_TOKEN` in the process
+environment for deployment and automatic cleanup if gate verification fails.
+provide it through your existing local credential setup; never commit a token.
+
+the shared `npm run deploy:preview` target is public, not a draft preview. it
+refuses off-main deploys unless `content/` matches freshly fetched `origin/main`,
+including untracked files. every build clears generated `static/` output first.
+
+version URLs are explicitly disabled for every target. after deploying, the
+draft pipeline checks Access and disabled version URLs using
+`scripts/verify-draft-gate.mjs`. gate failures, including network errors, fail the
+run and attempt to delete only the affected isolated worker without force.
+Access protects rendered previews, not draft markdown pushed to this public repo.
+
 ## test
 
 ```bash
+npm test                  # worker/Vitest tests + Node script/CLI tests
 npm run test:unit
 npm run test:integration
 npm run test:e2e
 ```
+
+script tests use Node because they exercise real git repositories and spawn a
+local Wrangler server; worker and pure-helper tests run in the Workers test pool.
