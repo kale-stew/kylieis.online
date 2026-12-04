@@ -19,3 +19,10 @@ test('draft deploy and branch teardown also serialize without cancellation', () 
   assert.match(deploy, /cancel-in-progress: false/)
   assert.doesNotMatch(deploy, /cancel-in-progress: true/)
 })
+
+test('PR preview names come from the shared helper, not inline shell', () => {
+  const workflow = fs.readFileSync(new URL('../../.github/workflows/deploy-preview.yml', import.meta.url), 'utf8')
+  assert.ok(workflow.includes('node scripts/lib/draft-name.mjs --preview "$TITLE" "$PR_NUMBER"'))
+  assert.ok(workflow.indexOf('actions/setup-node') < workflow.indexOf('draft-name.mjs --preview'))
+  assert.doesNotMatch(workflow, /sed -E|cut -c/)
+})

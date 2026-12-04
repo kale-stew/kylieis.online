@@ -13,6 +13,28 @@ export function draftName(branch) {
   return `post-${slug}`
 }
 
+// A conventional-commit or verb prefix only counts as a whole word, so titles
+// like "address ..." or "testing ..." keep their first word intact.
+const TITLE_PREFIX = /^(?:fix|feat|chore|docs|refactor|test|ci|style|perf|build|revert|rewrite|add|update|remove|delete)(?:\([^)]*\))?(?:!?:\s*|\s+)/i
+
+// PR preview workers: kio-<first meaningful title word>-<PR number>. Teardown
+// matches every kio-*-<number>, so a renamed title never strands a worker.
+export function previewName(title, prNumber) {
+  const number = Number(prNumber)
+  if (!Number.isSafeInteger(number) || number < 1 || String(number) !== String(prNumber).trim()) {
+    throw new Error('a positive PR number is required')
+  }
+  const firstLine = String(title ?? '').split(/\r?\n/, 1)[0]
+  const word = (firstLine.replace(TITLE_PREFIX, '').trim().split(/\s+/)[0] ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '')
+    .slice(0, 12)
+    .replace(/^-+|-+$/g, '')
+  const name = `kio-${word || `pr${number}`}-${number}`
+  assertIsolatedWorker(name)
+  return name
+}
+
 export function assertIsolatedWorker(name) {
   if (!/^(?:post-[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?|kio-[a-z0-9](?:[a-z0-9-]{0,10}[a-z0-9])?-[1-9][0-9]*)$/.test(name)) {
     throw new Error('refusing a worker name outside the isolated draft/PR namespaces')
@@ -20,5 +42,6 @@ export function assertIsolatedWorker(name) {
 }
 
 if (typeof process !== 'undefined' && process.argv?.[1]?.endsWith('/draft-name.mjs')) {
-  console.log(draftName(process.argv[2]))
+  const [mode, ...args] = process.argv.slice(2)
+  console.log(mode === '--preview' ? previewName(args[0], args[1]) : draftName(mode))
 }

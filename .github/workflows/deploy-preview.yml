@@ -38,22 +38,18 @@ jobs:
             return deployment.data.id;
           result-encoding: string
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: generate preview name from pr title
         id: slug
         env:
           TITLE: ${{ github.event.pull_request.title }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          # extract first meaningful word: skip prefixes like fix:, feat:, chore:, etc.
-          WORD=$(printf '%s\n' "$TITLE" | sed -E 's/^(fix|feat|chore|docs|refactor|test|ci|style|perf|build|revert|rewrite|add|update|remove|delete)(\([^)]*\))?[:\!]?[[:space:]]*//i' | awk 'NR == 1 {print $1}' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9-]//g' | cut -c1-12 | sed -E 's/^-+//; s/-+$//')
-          # fallback to pr number if empty
-          [ -z "$WORD" ] && WORD="pr${PR_NUMBER}"
-          # add short pr number suffix for uniqueness
-          echo "name=kio-${WORD}-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+          NAME=$(node scripts/lib/draft-name.mjs --preview "$TITLE" "$PR_NUMBER")
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
       - name: install deps
         run: npm ci

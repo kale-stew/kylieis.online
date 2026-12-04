@@ -80,7 +80,7 @@ every preview, draft, and the shared preview worker read one d1 database (`kylie
 ### version urls and gate verification
 
 - explicitly set `preview_urls: false` in every deployment config, including production and the public shared preview. version-prefixed hostnames do not match the Access app's `post-*` / `kio-*` patterns; never rely on omitted defaults or dashboard settings surviving redeploys
-- use `scripts/lib/draft-name.mjs` for local, CI, and teardown draft worker names; trim edge dashes after truncating
+- use `scripts/lib/draft-name.mjs` for local, CI, and teardown draft worker names (`draftName`) and PR preview worker names (`previewName`, CLI `--preview`); trim edge dashes after truncating. never reimplement naming inline in a workflow
 - run `node scripts/verify-draft-gate.mjs <worker-name>` after building/deploying. it checks `/`, a built post, search, and a stylesheet on the normal hostname and newest version hostname, with no credentials and no redirects. network errors fail closed
 - keep `x-kio-origin: 1` on both worker responses (`src/index.ts`) and static assets (`public/_headers`). the gate checker requires its absence, the observed Access challenge on normal URLs, and the known Cloudflare not-found page on version URLs; never treat a bare 200/404 as proof of protection
 - deploy scripts and Actions pass `--delete-on-failure`: a failing gate deletes only the affected isolated worker and still fails the run. deletion uses the account API with `force=false`; Wrangler's noninteractive dependency confirmation can otherwise authorize a force-delete. `CLOUDFLARE_API_TOKEN` is required, including for local deploys

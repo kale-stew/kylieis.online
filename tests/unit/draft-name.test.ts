@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assertIsolatedWorker, draftName } from '../../scripts/lib/draft-name.mjs'
+import { assertIsolatedWorker, draftName, previewName } from '../../scripts/lib/draft-name.mjs'
 
 describe('draftName', () => {
   it.each([
@@ -17,6 +17,31 @@ describe('draftName', () => {
 
   it.each(['', 'post/', 'blog/---', '🎉'])('refuses empty slugs: %s', input => {
     expect(() => draftName(input)).toThrow()
+  })
+})
+
+describe('previewName', () => {
+  it.each([
+    ['fix: disable draft version urls and verify access gates', 45, 'kio-disable-45'],
+    ['feat(ci)!: Pin Runners', 7, 'kio-pin-7'],
+    ['Add photos page', 3, 'kio-photos-3'],
+    ['address book redesign', 3, 'kio-address-3'],
+    ['testing the waters', 3, 'kio-testing-3'],
+    ['update', 9, 'kio-update-9'],
+    ['chore: ---', 12, 'kio-pr12-12'],
+    ['fix: 🎉 emoji', 12, 'kio-pr12-12'],
+    ['', 12, 'kio-pr12-12'],
+    ['docs: supercalifragilistic', 8, 'kio-supercalifra-8'],
+    ['fix: abcdefghijk-lmn', 8, 'kio-abcdefghijk-8'],
+    ['feat: $(rm -rf ~)`id`', 4, 'kio-rm-4'],
+    ['first line\nsecond line', '21', 'kio-first-21'],
+  ])('maps %j (#%s) to %s', (title, number, expected) => {
+    expect(previewName(title, number)).toBe(expected)
+    expect(() => assertIsolatedWorker(expected)).not.toThrow()
+  })
+
+  it.each([0, -1, 1.5, '45;echo', '', undefined])('refuses PR number %j', number => {
+    expect(() => previewName('fix: thing', number as number)).toThrow()
   })
 })
 
