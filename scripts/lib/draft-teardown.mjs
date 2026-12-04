@@ -15,7 +15,7 @@ export async function deleteAll(names, deleteWorker) {
 
 export async function teardownTargets({ eventName, event, github, api }) {
   let matches
-  if (eventName === 'pull_request_target' && event.action === 'closed') {
+  if (eventName === 'pull_request' && event.action === 'closed') {
     const number = event.pull_request?.number
     if (!Number.isSafeInteger(number) || number < 1) throw new Error('invalid PR number')
     const pr = await github(`pulls/${number}`)
