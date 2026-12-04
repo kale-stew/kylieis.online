@@ -44,8 +44,16 @@ every var they use, types it, and marks tokens `@sensitive` with
 [varlock](https://varlock.dev). it holds no values. `npm run draft:pull` and
 `npm run deploy:draft` run through `varlock run`, which validates the schema and
 redacts sensitive values from piped or redirected output (interactive terminals
-pass through unredacted). put local values in your shell or a gitignored
-`.env.local`; shell values win over `.env.local`.
+pass through unredacted). put local values in a gitignored `.env.local` at the
+repo root (each worktree needs its own copy). shell values still win over
+`.env.local`, so an exported var in your shell profile overrides it.
+
+```bash
+# .env.local (gitignored; never commit)
+NOTION_API_KEY=
+CF_IMAGES_API_TOKEN=     # only for notion-hosted images
+CLOUDFLARE_API_TOKEN=    # scoped token for local deploy:draft
+```
 
 ```bash
 npx varlock load          # validate; nothing is required, so this passes with no secrets
