@@ -8,7 +8,7 @@ const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8'
 try {
   assertSharedPreviewSafe(git)
 } catch {
-  console.error('refusing shared public preview: use deploy:draft unless on main or content/ matches origin/main')
+  console.error('refusing shared public preview: content/ must match origin/main exactly (no local edits, untracked files, or unpushed commits); use deploy:draft for drafts')
   process.exit(1)
 }
 

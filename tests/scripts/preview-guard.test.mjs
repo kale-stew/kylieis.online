@@ -39,3 +39,39 @@ test('shared preview guard against real git state', t => {
   git('remote', 'set-url', 'origin', path.join(temp, 'missing'))
   assert.throws(() => assertSharedPreviewSafe(git))
 })
+
+test('shared preview guard also blocks unpublished content on main', t => {
+  const temp = makeTaskTemp('kio-guard-main-test-')
+  t.after(() => fs.rmSync(temp, { recursive: true }))
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com' }
+  const remote = path.join(temp, 'origin.git')
+  const work = path.join(temp, 'work')
+  execFileSync('git', ['init', '--bare', '--initial-branch=main', remote], { stdio: 'ignore' })
+  fs.mkdirSync(work)
+  const git = (...args) => execFileSync('git', args, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env }).trim()
+  git('init', '--initial-branch=main')
+  git('remote', 'add', 'origin', remote)
+  fs.mkdirSync(path.join(work, 'content'))
+  const post = path.join(work, 'content/post.md')
+  fs.writeFileSync(post, 'published fixture\n')
+  git('add', '.')
+  git('commit', '-m', 'initial fixture')
+  git('push', 'origin', 'main')
+  assert.equal(git('branch', '--show-current'), 'main')
+  assert.doesNotThrow(() => assertSharedPreviewSafe(git))
+
+  fs.writeFileSync(post, 'uncommitted draft\n')
+  assert.throws(() => assertSharedPreviewSafe(git))
+  git('checkout', '--', 'content/post.md')
+
+  const untracked = path.join(work, 'content/draft.md')
+  fs.writeFileSync(untracked, 'untracked draft\n')
+  assert.throws(() => assertSharedPreviewSafe(git), /untracked content/)
+
+  git('add', 'content/draft.md')
+  git('commit', '-m', 'unpushed draft')
+  assert.throws(() => assertSharedPreviewSafe(git))
+
+  git('push', 'origin', 'main')
+  assert.doesNotThrow(() => assertSharedPreviewSafe(git))
+})

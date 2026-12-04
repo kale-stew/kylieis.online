@@ -44,7 +44,7 @@ this project has **two separate deployment targets**. using the wrong one will e
 - **purpose**: testing production-like builds before going live
 - **warning**: this is a **shared worker**. deploying here overwrites the previous preview. any draft blog posts will be publicly accessible at this url without access protection.
 - **when to use**: final sanity check before production deploy. **never for drafts.**
-- `deploy:preview` refuses off-main deploys unless tracked and untracked `content/` matches freshly fetched `origin/main`
+- `deploy:preview` refuses to deploy on any branch, `main` included, unless tracked and untracked `content/` matches freshly fetched `origin/main` (a local `main` can hold uncommitted or unpushed drafts)
 - every build clears generated `static/` before rendering, so switching away from a draft cannot leave old draft HTML or images in a later deploy. never author files in `static/`; use `public/` for static source assets
 
 ### 2. draft deployment (`npm run deploy:draft`) — use for all blog post drafts

@@ -57,7 +57,13 @@ async function main() {
     config.d1_databases[0].database_name = 'kylieis-online-db-preview'
     delete config.routes
     delete config.env
-    fs.writeFileSync(configPath, JSON.stringify(config, null, 2), { flag: 'wx' })
+    try {
+      fs.writeFileSync(configPath, JSON.stringify(config, null, 2), { flag: 'wx' })
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+      // Never overwrite: another draft deploy may be using it right now.
+      throw new Error('wrangler-draft.jsonc already exists, likely left by an interrupted deploy. if no other draft deploy is running, delete it and retry')
+    }
     ownsConfig = true
 
     wrangler(['deploy', '--config', configPath])
