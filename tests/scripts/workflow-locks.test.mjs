@@ -37,3 +37,17 @@ test('the gate still runs, with cleanup, when the deploy step fails', () => {
     assert.ok(workflow.indexOf('id: deploy') < workflow.indexOf('verify-draft-gate.mjs'), file)
   }
 })
+
+test('no workflow relies on pull_request_target, which GitHub blocks on public repos', () => {
+  const dir = new URL('../../.github/workflows/', import.meta.url)
+  for (const file of fs.readdirSync(dir)) {
+    assert.doesNotMatch(fs.readFileSync(new URL(file, dir), 'utf8'), /^\s*pull_request_target:/m, file)
+  }
+})
+
+test('PR teardown runs default-branch code and skips fork PRs', () => {
+  const workflow = fs.readFileSync(new URL('../../.github/workflows/teardown-draft.yml', import.meta.url), 'utf8')
+  assert.match(workflow, /pull_request:\n\s+types: \[closed\]/)
+  assert.ok(workflow.includes("github.event.pull_request.head.repo.full_name == github.repository"))
+  assert.equal(workflow.match(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/g)?.length, 2)
+})

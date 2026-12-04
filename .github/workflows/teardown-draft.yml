@@ -1,7 +1,9 @@
 name: teardown isolated previews
 
 on:
-  pull_request_target:
+  # Not pull_request_target: GitHub blocks it on public repos by default. Fork
+  # PRs get no secrets on pull_request, but they cannot deploy previews either.
+  pull_request:
     types: [closed]
   delete:
 
@@ -11,13 +13,13 @@ permissions:
 
 jobs:
   pr:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     steps:
-      # Privileged event: only execute the trusted default branch, never PR code.
+      # Holds the Cloudflare token: run the default branch's teardown code, never the PR's.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}

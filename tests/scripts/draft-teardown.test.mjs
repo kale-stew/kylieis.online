@@ -10,7 +10,7 @@ const api = async () => inventory
 
 test('PR closure selects every title-derived worker for that PR and no others', async () => {
   const names = await teardownTargets({
-    eventName: 'pull_request_target', event: { action: 'closed', pull_request: { number: 45 } },
+    eventName: 'pull_request', event: { action: 'closed', pull_request: { number: 45 } },
     github: async endpoint => { assert.equal(endpoint, 'pulls/45'); return { state: 'closed' } }, api,
   })
   assert.deepEqual(names, ['kio-first-45', 'kio-renamed-45'])
@@ -18,7 +18,7 @@ test('PR closure selects every title-derived worker for that PR and no others', 
 
 test('a PR reopened before teardown prevents deletion', async () => {
   await assert.rejects(teardownTargets({
-    eventName: 'pull_request_target', event: { action: 'closed', pull_request: { number: 45 } },
+    eventName: 'pull_request', event: { action: 'closed', pull_request: { number: 45 } },
     github: async () => ({ state: 'open' }), api,
   }), /no longer closed/)
 })
@@ -50,8 +50,8 @@ test('branch collision checks paginate the complete branch inventory', async () 
 
 test('unsupported events never read account inventory', async () => {
   for (const [eventName, event] of [
-    ['pull_request', { action: 'closed', pull_request: { number: 45 } }],
-    ['pull_request_target', { action: 'opened', pull_request: { number: 45 } }],
+    ['pull_request_target', { action: 'closed', pull_request: { number: 45 } }],
+    ['pull_request', { action: 'opened', pull_request: { number: 45 } }],
     ['delete', { ref_type: 'tag', ref: 'post/example' }],
     ['delete', { ref_type: 'branch', ref: 'main' }],
   ]) {
