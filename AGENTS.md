@@ -33,6 +33,7 @@ key decisions:
 - `main` — production, auto-deploys to kylieis.online
 - `rewrite/workers` — major refactor work
 - `blog/*` or `post/*` — draft blog posts, auto-deploys to isolated **draft** workers (protected by cloudflare access)
+- use `fix/*` or `feat/*` for pipeline/security work; never use a draft branch prefix for infrastructure changes
 
 ## deployment targets — critical
 
@@ -43,6 +44,8 @@ this project has **two separate deployment targets**. using the wrong one will e
 - **purpose**: testing production-like builds before going live
 - **warning**: this is a **shared worker**. deploying here overwrites the previous preview. any draft blog posts will be publicly accessible at this url without access protection.
 - **when to use**: final sanity check before production deploy. **never for drafts.**
+- `deploy:preview` refuses to deploy on any branch, `main` included, unless tracked and untracked `content/` and `public/` match freshly fetched `origin/main` (a local `main` can hold uncommitted or unpushed drafts and their images)
+- every build clears generated `static/` before rendering, so switching away from a draft cannot leave old draft HTML or images in a later deploy. never author files in `static/`; use `public/` for static source assets
 
 ### 2. draft deployment (`npm run deploy:draft`) — use for all blog post drafts
 - **target**: isolated worker per branch (e.g., `post-photos-api.kylieski.workers.dev`)
@@ -72,7 +75,17 @@ npm run deploy                      # deploy to kylieis.online
 
 ### preview and draft database seeding
 
-every preview, draft, and the shared preview worker read one d1 database (`kylieis-online-db-preview`). so an unpublished post can never surface on the unprotected shared preview: preview and draft seeds run with `DRAFT=1`, and only posts already published in production (read from `kylieis-online-db` into `PUBLISHED_IDS_FILE`) are seeded as visible. every other post, including one a branch adds, is seeded as draft, so it is left out of `/` and search but its static page still builds. if the production read fails, every post is seeded as draft. draft mode never prunes rows, because the database is shared.
+every preview, draft, and the shared preview worker read one d1 database (`kylieis-online-db-preview`). preview and draft seeds run with `DRAFT=1`, and only posts already published in production (read from `kylieis-online-db` into `PUBLISHED_IDS_FILE`) are seeded as visible. every other post, including one a branch adds, is seeded as draft, so it is left out of `/` and search but its static page still builds. if the production read fails, every post is seeded as draft. draft mode never prunes rows, because the database is shared. this is listing/search protection, not access control for static post pages; never deploy draft assets to the public shared preview.
+
+### version urls and gate verification
+
+- explicitly set `preview_urls: false` in every deployment config, including production and the public shared preview. version-prefixed hostnames do not match the Access app's `post-*` / `kio-*` patterns; never rely on omitted defaults or dashboard settings surviving redeploys
+- use `scripts/lib/draft-name.mjs` for local, CI, and teardown draft worker names (`draftName`) and PR preview worker names (`previewName`, CLI `--preview`); trim edge dashes after truncating. never reimplement naming inline in a workflow
+- run `node scripts/verify-draft-gate.mjs <worker-name>` after building/deploying. it checks `/`, a built post, search, and a stylesheet on the normal hostname and newest version hostname, with no credentials and no redirects. it first requires the worker's API settings to show `previews_enabled: false`, because a wrong version hostname returns the same not-found page as a disabled one. network errors fail closed
+- keep `x-kio-origin: 1` on both worker responses (`src/index.ts`) and static assets (`public/_headers`). the gate checker requires its absence, the observed Access challenge on normal URLs, and the known Cloudflare not-found page on version URLs; never treat a bare 200/404 as proof of protection
+- deploy scripts and Actions pass `--delete-on-failure`: a failing gate deletes only the affected isolated worker and still fails the run. the gate also runs after a failed deploy step, since a version may already be uploaded. deletion uses the account API with `force=false`; Wrangler's noninteractive dependency confirmation can otherwise authorize a force-delete. `CLOUDFLARE_API_TOKEN` is required, including for local deploys
+- `.github/workflows/teardown-draft.yml` removes PR workers on PR closure and draft workers on branch deletion. privileged teardown only runs trusted default-branch code; never check out the PR head there
+- Access protects rendered previews, not markdown pushed to this public repository or retained in git history. ask before publishing draft source, changing Access, or adding secrets
 
 ### why this matters
 - preview urls may be cached, bookmarked, or scraped

@@ -22,6 +22,7 @@ describe('api routes', () => {
   it('health endpoint returns ok', async () => {
     const res = await SELF.fetch('http://localhost/api/health')
     expect(res.status).toBe(200)
+    expect(res.headers.get('x-kio-origin')).toBe('1')
     const body = await res.json()
     expect(body).toEqual({ status: 'ok' })
   })
