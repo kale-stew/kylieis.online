@@ -37,6 +37,32 @@ draft pipeline checks Access and disabled version URLs using
 run and attempt to delete only the affected isolated worker without force.
 Access protects rendered previews, not draft markdown pushed to this public repo.
 
+## script secrets
+
+the node scripts read config from plain `process.env`. `.env.schema` documents
+every var they use, types it, and marks tokens `@sensitive` with
+[varlock](https://varlock.dev). it holds no values. `npm run draft:pull` and
+`npm run deploy:draft` run through `varlock run`, which validates the schema and
+redacts sensitive values from piped or redirected output (interactive terminals
+pass through unredacted). put local values in your shell or a gitignored
+`.env.local`; shell values win over `.env.local`.
+
+```bash
+npx varlock load          # validate; nothing is required, so this passes with no secrets
+npx varlock load --agent  # redacted json
+```
+
+optional local leak check, once `npm install` has run on a branch that includes varlock:
+
+```bash
+npx varlock scan --install-hook   # writes .git/hooks/pre-commit (not shared, not enforced)
+```
+
+the hook only knows the secret values present in the environment at commit
+time (your shell or `.env.local`), so commits from a gui client without them
+scan for nothing. it runs `npm exec -- varlock scan`, so it needs varlock in
+the checkout's `node_modules`; without it, npm may fetch an unpinned copy.
+
 ## test
 
 ```bash

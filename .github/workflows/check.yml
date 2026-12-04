@@ -24,6 +24,11 @@ jobs:
       - name: install deps
         run: npm ci
 
+      - name: validate script env schema (no secrets set)
+        run: npx varlock load
+        env:
+          VARLOCK_TELEMETRY_DISABLED: 1
+
       - name: typecheck
         run: npm run typecheck
 

@@ -93,6 +93,15 @@ every preview, draft, and the shared preview worker read one d1 database (`kylie
 - draft content could leak before you're ready
 - the draft pipeline exists specifically to avoid this risk
 
+## secrets and config
+
+- scope: node scripts only (`scripts/*.mjs`). the worker has no secrets (bindings: `DB`, `ASSETS`, `PHOTOS_API`); don't add varlock's vite or cloudflare integrations or `varlock-wrangler`. wrangler stays the deploy tool
+- `.env.schema` (committed, value-free) lists every script var. tokens are `@sensitive` and empty; never commit a value, not even a realistic fake. nothing is `@required` (`@defaultRequired=false`): ci jobs hold different subsets of secrets, so each script keeps its own missing-token check. `.gitignore` re-includes `.env.schema`; `.env` and `.env.local` stay ignored
+- values: locally from the shell or a gitignored `.env.local` (process env wins, then `.env.local`, then `.env`); in ci from github secrets. github already masks `secrets.*` in logs, so ci deploy steps are not wrapped in `varlock run`
+- fallback contract: no code imports `varlock`; scripts read plain `process.env` and keep their defaults in code, so they run the same with the `varlock run --` prefix removed. `tests/scripts/varlock.test.mjs` enforces this. rollback = drop the `varlock run --` prefixes, the `check.yml` step, and the devDependency
+- upgrades: varlock is exact-pinned. bump it only in a dedicated PR that passes the `varlock load` check step and a local `npm run draft:pull -- --dry-run`. there is no dependabot config; if a bot is added, exclude varlock. if a major breaks the cli or schema syntax, stay on the pin
+- `varlock load --format json` prints sensitive values in plaintext. use `--agent` (redacted) or `json-full` (marks `isSensitive`, still plaintext) and never run the json formats in ci logs
+
 ## photos
 
 all photos are fetched from the central **photos-api** (`photos-api.kylieski.workers.dev`). do not hard-code photo arrays in `src/content.ts` or anywhere else.

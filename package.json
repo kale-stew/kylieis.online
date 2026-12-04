@@ -4,13 +4,16 @@
   "description": "Kylie Czajkowski's personal website, rebuilt on Cloudflare Workers",
   "version": "5.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.3.0"
+  },
   "scripts": {
     "dev": "wrangler dev",
     "build": "tsx scripts/build-static.mjs",
     "deploy": "npm run build && wrangler deploy",
     "deploy:preview": "node scripts/deploy-preview.mjs",
-    "deploy:draft": "tsx scripts/deploy-draft.mjs",
-    "draft:pull": "tsx scripts/notion-export.mjs",
+    "deploy:draft": "varlock run -- tsx scripts/deploy-draft.mjs",
+    "draft:pull": "varlock run -- tsx scripts/notion-export.mjs",
     "now:new": "node scripts/now-new.mjs",
     "test": "vitest run && npm run test:scripts",
     "test:scripts": "node --test tests/scripts/*.test.mjs",
@@ -37,6 +40,7 @@
     "notion-to-md": "^3.1.9",
     "tsx": "^4.22.3",
     "typescript": "^5.8.3",
+    "varlock": "1.25.0",
     "vitest": "^4.1.7",
     "wrangler": "^4.94.0"
   }
