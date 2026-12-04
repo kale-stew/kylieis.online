@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { teardownTargets } from '../../scripts/lib/draft-teardown.mjs'
+import { deleteAll, teardownTargets } from '../../scripts/lib/draft-teardown.mjs'
 
 const inventory = [
   'kylieis-online', 'kylieis-online-preview', 'photos-api',
@@ -63,4 +63,20 @@ test('network and invalid inventory errors fail closed', async () => {
   const options = { eventName: 'delete', event: { ref_type: 'branch', ref: 'post/example' }, github: async () => [], api }
   await assert.rejects(teardownTargets({ ...options, github: async () => { throw new Error('network failed') } }), /network failed/)
   await assert.rejects(teardownTargets({ ...options, api: async () => ({}) }), /invalid worker inventory/)
+})
+
+test('teardown attempts every worker and reports each failure', async () => {
+  const attempted = []
+  await assert.rejects(deleteAll(['kio-a-45', 'kio-b--45', 'kio-c-45', 'kio-d-45'], async name => {
+    attempted.push(name)
+    if (name === 'kio-b--45') throw new Error('refused')
+    if (name === 'kio-d-45') throw new Error('api down')
+  }), error => {
+    assert.match(error.message, /teardown failed for 2 worker\(s\)/)
+    assert.match(error.message, /kio-b--45: refused/)
+    assert.match(error.message, /kio-d-45: api down/)
+    return true
+  })
+  assert.deepEqual(attempted, ['kio-a-45', 'kio-b--45', 'kio-c-45', 'kio-d-45'])
+  await deleteAll(['kio-a-45'], async () => {})
 })

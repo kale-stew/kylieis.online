@@ -95,11 +95,14 @@ jobs:
           ' wrangler.jsonc > wrangler-draft.jsonc
 
       - name: deploy draft
+        id: deploy
         run: npx wrangler deploy --config wrangler-draft.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: verify draft access gate (delete worker on failure)
+        # A failed deploy can still have uploaded a version; check and clean up anyway.
+        if: always() && steps.deploy.outcome != 'skipped'
         run: node scripts/verify-draft-gate.mjs "$WORKER_NAME" --delete-on-failure
         env:
           WORKER_NAME: ${{ steps.slug.outputs.name }}

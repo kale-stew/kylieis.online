@@ -1,5 +1,18 @@
 import { draftName } from './draft-name.mjs'
 
+// Attempt every worker even if one is refused or fails, then report them all.
+export async function deleteAll(names, deleteWorker) {
+  const failures = []
+  for (const name of names) {
+    try {
+      await deleteWorker(name)
+    } catch (error) {
+      failures.push(`${name}: ${error.message}`)
+    }
+  }
+  if (failures.length) throw new Error(`teardown failed for ${failures.length} worker(s):\n${failures.join('\n')}`)
+}
+
 export async function teardownTargets({ eventName, event, github, api }) {
   let matches
   if (eventName === 'pull_request_target' && event.action === 'closed') {

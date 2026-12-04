@@ -3,8 +3,8 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { assertIsolatedWorker } from './lib/draft-name.mjs'
-import { newestVersionId, verifyDraftGate } from './lib/draft-gate.mjs'
-import { deleteIsolatedWorker } from './lib/isolated-workers.mjs'
+import { assertPreviewsDisabled, newestVersionId, verifyDraftGate } from './lib/draft-gate.mjs'
+import { deleteIsolatedWorker, workersApi } from './lib/isolated-workers.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const [name, ...flags] = process.argv.slice(2)
@@ -13,6 +13,7 @@ async function main() {
   assertIsolatedWorker(name)
   if (flags.some(flag => flag !== '--delete-on-failure')) throw new Error('unknown gate checker option')
   try {
+    assertPreviewsDisabled(await workersApi(`scripts/${name}/subdomain`))
     const versions = JSON.parse(execFileSync(process.execPath, [
       path.join(ROOT, 'node_modules/wrangler/bin/wrangler.js'),
       'versions', 'list', '--name', name, '--json',

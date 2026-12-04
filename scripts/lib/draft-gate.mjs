@@ -3,6 +3,14 @@ import { assertIsolatedWorker } from './draft-name.mjs'
 // Wrangler reports version ids as UUIDs; the version hostname uses the first 8 hex chars.
 const VERSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
+// The HTTP probe alone cannot tell a disabled version URL from a wrong hostname:
+// both return the same platform not-found page. Require the account setting too.
+export function assertPreviewsDisabled(subdomain) {
+  if (subdomain?.enabled !== true || subdomain?.previews_enabled !== false) {
+    throw new Error(`version URLs not disabled in worker settings (workers.dev ${subdomain?.enabled}, previews ${subdomain?.previews_enabled})`)
+  }
+}
+
 export function newestVersionId(versions) {
   if (!Array.isArray(versions) || versions.length === 0) throw new Error('no worker versions returned')
   for (const version of versions) {

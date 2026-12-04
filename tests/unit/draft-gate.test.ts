@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { newestVersionId, verifyDraftGate } from '../../scripts/lib/draft-gate.mjs'
+import { assertPreviewsDisabled, newestVersionId, verifyDraftGate } from '../../scripts/lib/draft-gate.mjs'
 
 const name = 'post-gate-test'
 const hostname = `${name}.kylieski.workers.dev`
@@ -111,5 +111,23 @@ describe('newest version', () => {
 
   it.each([[], {}, [{ id: 'not-a-version', metadata: { created_on: '2026-12-03' } }], [{ id: versionId, metadata: {} }]])('refuses invalid version output', versions => {
     expect(() => newestVersionId(versions)).toThrow()
+  })
+})
+
+describe('worker preview settings', () => {
+  it('accepts workers.dev on with version URLs off', () => {
+    expect(() => assertPreviewsDisabled({ enabled: true, previews_enabled: false })).not.toThrow()
+  })
+
+  it.each([
+    { enabled: true, previews_enabled: true },
+    { enabled: true },
+    { enabled: false, previews_enabled: false },
+    { enabled: 'true', previews_enabled: 'false' },
+    {},
+    null,
+    undefined,
+  ])('refuses %j', subdomain => {
+    expect(() => assertPreviewsDisabled(subdomain)).toThrow('version URLs not disabled')
   })
 })

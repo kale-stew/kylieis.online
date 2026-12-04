@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { teardownTargets } from './lib/draft-teardown.mjs'
+import { deleteAll, teardownTargets } from './lib/draft-teardown.mjs'
 import { workersApi, deleteIsolatedWorker } from './lib/isolated-workers.mjs'
 
 const REPO = 'kale-stew/kylieis.online'
@@ -17,7 +17,7 @@ async function main() {
   if (process.env.GITHUB_REPOSITORY !== REPO || !process.env.GH_TOKEN) throw new Error('unexpected teardown repository or missing GitHub token')
   const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
   const names = await teardownTargets({ eventName: process.env.GITHUB_EVENT_NAME, event, github, api: workersApi })
-  for (const name of names) await deleteIsolatedWorker(name)
+  await deleteAll(names, name => deleteIsolatedWorker(name))
   console.log('isolated worker teardown complete')
 }
 

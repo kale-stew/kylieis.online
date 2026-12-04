@@ -32,9 +32,9 @@ test('shared preview guard against real git state', t => {
   assert.doesNotThrow(() => assertSharedPreviewSafe(git))
   const untracked = path.join(temp, 'content/untracked.md')
   fs.writeFileSync(untracked, 'untracked fixture\n')
-  assert.throws(() => assertSharedPreviewSafe(git), /untracked content/)
+  assert.throws(() => assertSharedPreviewSafe(git), /untracked files:\ncontent\//)
   fs.writeFileSync(path.join(temp, '.gitignore'), 'content/untracked.md\n')
-  assert.throws(() => assertSharedPreviewSafe(git), /untracked content/)
+  assert.throws(() => assertSharedPreviewSafe(git), /untracked files:\ncontent\//)
   fs.unlinkSync(untracked)
   git('remote', 'set-url', 'origin', path.join(temp, 'missing'))
   assert.throws(() => assertSharedPreviewSafe(git))
@@ -66,7 +66,7 @@ test('shared preview guard also blocks unpublished content on main', t => {
 
   const untracked = path.join(work, 'content/draft.md')
   fs.writeFileSync(untracked, 'untracked draft\n')
-  assert.throws(() => assertSharedPreviewSafe(git), /untracked content/)
+  assert.throws(() => assertSharedPreviewSafe(git), /untracked files:\ncontent\//)
 
   git('add', 'content/draft.md')
   git('commit', '-m', 'unpushed draft')
@@ -74,4 +74,33 @@ test('shared preview guard also blocks unpublished content on main', t => {
 
   git('push', 'origin', 'main')
   assert.doesNotThrow(() => assertSharedPreviewSafe(git))
+})
+
+test('shared preview guard covers public/ images and names the offending paths', t => {
+  const temp = makeTaskTemp('kio-guard-public-test-')
+  t.after(() => fs.rmSync(temp, { recursive: true }))
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com' }
+  const remote = path.join(temp, 'origin.git')
+  const work = path.join(temp, 'work')
+  execFileSync('git', ['init', '--bare', '--initial-branch=main', remote], { stdio: 'ignore' })
+  fs.mkdirSync(work)
+  const git = (...args) => execFileSync('git', args, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env }).trim()
+  git('init', '--initial-branch=main')
+  git('remote', 'add', 'origin', remote)
+  fs.mkdirSync(path.join(work, 'content'))
+  fs.mkdirSync(path.join(work, 'public/images'), { recursive: true })
+  fs.writeFileSync(path.join(work, 'content/post.md'), 'published fixture\n')
+  const image = path.join(work, 'public/images/published.png')
+  fs.writeFileSync(image, 'published image\n')
+  git('add', '.')
+  git('commit', '-m', 'initial fixture')
+  git('push', 'origin', 'main')
+  assert.doesNotThrow(() => assertSharedPreviewSafe(git))
+
+  fs.writeFileSync(image, 'replaced with a draft image\n')
+  assert.throws(() => assertSharedPreviewSafe(git), /differs from origin\/main:\npublic\/images\/published\.png/)
+  git('checkout', '--', 'public/images/published.png')
+
+  fs.writeFileSync(path.join(work, 'public/images/draft.png'), 'draft image\n')
+  assert.throws(() => assertSharedPreviewSafe(git), /untracked files:\npublic\/images\/draft\.png/)
 })

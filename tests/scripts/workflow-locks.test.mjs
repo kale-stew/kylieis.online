@@ -26,3 +26,14 @@ test('PR preview names come from the shared helper, not inline shell', () => {
   assert.ok(workflow.indexOf('actions/setup-node') < workflow.indexOf('draft-name.mjs --preview'))
   assert.doesNotMatch(workflow, /sed -E|cut -c/)
 })
+
+test('the gate still runs, with cleanup, when the deploy step fails', () => {
+  for (const file of ['deploy-draft.yml', 'deploy-preview.yml']) {
+    const workflow = fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')
+    const deploy = workflow.match(/- name: deploy[^\n]*\n\s+id: deploy\n/)
+    assert.ok(deploy, `${file}: deploy step needs id: deploy`)
+    const gate = workflow.slice(workflow.indexOf('verify-draft-gate.mjs') - 400, workflow.indexOf('verify-draft-gate.mjs'))
+    assert.match(gate, /if: always\(\) && steps\.deploy\.outcome != 'skipped'/, file)
+    assert.ok(workflow.indexOf('id: deploy') < workflow.indexOf('verify-draft-gate.mjs'), file)
+  }
+})

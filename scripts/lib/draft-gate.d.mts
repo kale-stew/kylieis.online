@@ -1,3 +1,4 @@
+export function assertPreviewsDisabled(subdomain: unknown): void
 export function newestVersionId(versions: unknown): string
 export function verifyDraftGate(options: {
   name: string

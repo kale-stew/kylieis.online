@@ -66,8 +66,15 @@ async function main() {
     }
     ownsConfig = true
 
-    wrangler(['deploy', '--config', configPath])
+    let deployError
+    try {
+      wrangler(['deploy', '--config', configPath])
+    } catch (error) {
+      deployError = error
+    }
+    // A failed deploy can still have uploaded a version; check and clean up anyway.
     run(process.execPath, ['scripts/verify-draft-gate.mjs', workerName, '--delete-on-failure'])
+    if (deployError) throw deployError
     console.log(`\ndraft deployed and gate verified: ${url}`)
   } finally {
     if (ownsConfig) fs.unlinkSync(configPath)
