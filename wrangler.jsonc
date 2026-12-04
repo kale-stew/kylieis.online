@@ -8,6 +8,7 @@
     "nodejs_compat_v2"
   ],
   "workers_dev": true,
+  "preview_urls": false,
   "routes": [
     {
       "pattern": "kylieis.online",
@@ -53,6 +54,7 @@
   "env": {
     "preview": {
       "name": "kylieis-online-preview",
+      "preview_urls": false,
       "services": [
         {
           "binding": "PHOTOS_API",

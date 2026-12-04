@@ -1,93 +1,75 @@
-import { execSync } from 'child_process'
-import fs from 'fs'
-import path from 'path'
-import { fileURLToPath } from 'url'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { draftName } from './lib/draft-name.mjs'
+import { makeTaskTemp } from './lib/temp-dir.mjs'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const ROOT = path.resolve(__dirname, '..')
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
+const WRANGLER = path.join(ROOT, 'node_modules/wrangler/bin/wrangler.js')
 
-function slugify(name) {
-  return name
-    .replace(/^(blog|post)\//, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 30)
+function run(command, args, options = {}) {
+  console.log(`> ${command} ${args.join(' ')}`)
+  return execFileSync(command, args, { cwd: ROOT, stdio: 'inherit', ...options })
 }
-
-function run(cmd, opts = {}) {
-  console.log(`> ${cmd}`)
-  return execSync(cmd, { cwd: ROOT, stdio: 'inherit', ...opts })
-}
+const wrangler = (args, options) => run(process.execPath, [WRANGLER, ...args], options)
+const capture = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
 
 async function main() {
-  // Parse args
   const args = process.argv.slice(2)
-  const nameFlag = args.find((a) => a.startsWith('--name='))
-  const customName = nameFlag ? nameFlag.split('=')[1] : null
-
-  // Get branch name from git or args
-  let branch
-  try {
-    branch = execSync('git branch --show-current', { cwd: ROOT, encoding: 'utf8' }).trim()
-  } catch {
-    branch = 'draft'
+  if (args.length > 1 || args.some(arg => !/^--name=.+$/.test(arg))) {
+    throw new Error('usage: npm run deploy:draft -- --name=<name>')
   }
-
-  const slug = slugify(customName || branch)
-  const workerName = `post-${slug}`
+  // Cleanup on a failed gate needs the same token as CI, not a second auth store.
+  if (!process.env.CLOUDFLARE_API_TOKEN) throw new Error('CLOUDFLARE_API_TOKEN is required for deploy and fail-closed cleanup')
+  const input = args[0]?.slice('--name='.length) || execFileSync('git', ['branch', '--show-current'], { cwd: ROOT, encoding: 'utf8' }).trim()
+  const workerName = draftName(input)
   const url = `https://${workerName}.kylieski.workers.dev`
+  console.log(`\ndraft deploy: ${url}`)
 
-  console.log(`\n📸 Draft deploy: ${workerName}`)
-  console.log(`   URL: ${url}\n`)
+  run('npm', ['run', 'build'], { env: { ...process.env, DRAFT: '1' } })
+  wrangler(['d1', 'migrations', 'apply', 'kylieis-online-db-preview', '--remote', '--env', 'preview'])
 
-  // Build static assets
-  console.log('Building static assets...')
-  run('npm run build', { env: { ...process.env, DRAFT: '1' } })
-
-  // Apply migrations to preview db
-  console.log('\nApplying D1 migrations to preview db...')
-  run('npx wrangler d1 migrations apply kylieis-online-db-preview --remote --env preview')
-
-  // Seed preview db
-  console.log('\nSeeding preview db...')
-  // same rules as the deploy-draft workflow: only posts published in production are
-  // visible in the shared preview db, and seed-db marks every post draft if this read fails
+  const temp = makeTaskTemp('kio-draft-')
+  const configPath = path.join(ROOT, 'wrangler-draft.jsonc')
+  let ownsConfig = false
   try {
-    run(
-      'npx wrangler d1 execute kylieis-online-db --remote --json --command "SELECT id FROM posts WHERE draft = 0 OR draft IS NULL" > /tmp/published.json'
-    )
-  } catch {
-    console.warn('could not read published posts from production; preview posts will all be drafts')
+    const published = path.join(temp, 'published.json')
+    try {
+      fs.writeFileSync(published, wrangler([
+        'd1', 'execute', 'kylieis-online-db', '--remote', '--json',
+        '--command', 'SELECT id FROM posts WHERE draft = 0 OR draft IS NULL',
+      ], capture))
+    } catch {
+      console.warn('could not read published posts; preview posts will all be drafts')
+    }
+    const seedPath = path.join(temp, 'seed.sql')
+    fs.writeFileSync(seedPath, run(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/seed-db.mjs'], {
+      ...capture, env: { ...process.env, DRAFT: '1', PUBLISHED_IDS_FILE: published },
+    }))
+    wrangler(['d1', 'execute', 'kylieis-online-db-preview', '--remote', '--env', 'preview', '--file', seedPath])
+
+    const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8'))
+    config.name = workerName
+    config.workers_dev = true
+    config.preview_urls = false
+    config.d1_databases[0].database_id = '77521670-d5ba-43af-bd95-c4370dfcba4b'
+    config.d1_databases[0].database_name = 'kylieis-online-db-preview'
+    delete config.routes
+    delete config.env
+    fs.writeFileSync(configPath, JSON.stringify(config, null, 2), { flag: 'wx' })
+    ownsConfig = true
+
+    wrangler(['deploy', '--config', configPath])
+    run(process.execPath, ['scripts/verify-draft-gate.mjs', workerName, '--delete-on-failure'])
+    console.log(`\ndraft deployed and gate verified: ${url}`)
+  } finally {
+    if (ownsConfig) fs.unlinkSync(configPath)
+    fs.rmSync(temp, { recursive: true })
   }
-  run('npx tsx scripts/seed-db.mjs > /tmp/seed.sql && npx wrangler d1 execute kylieis-online-db-preview --remote --env preview --file /tmp/seed.sql', {
-    env: { ...process.env, DRAFT: '1', PUBLISHED_IDS_FILE: '/tmp/published.json' },
-  })
-
-  // Generate draft wrangler config
-  console.log('\nGenerating draft wrangler config...')
-  const configPath = path.join(ROOT, 'wrangler.jsonc')
-  const config = JSON.parse(fs.readFileSync(configPath, 'utf8'))
-
-  config.name = workerName
-  config.d1_databases[0].database_id = '77521670-d5ba-43af-bd95-c4370dfcba4b'
-  config.d1_databases[0].database_name = 'kylieis-online-db-preview'
-  delete config.routes
-  delete config.env
-
-  const draftConfigPath = path.join(ROOT, 'wrangler-draft.jsonc')
-  fs.writeFileSync(draftConfigPath, JSON.stringify(config, null, 2))
-
-  // Deploy
-  console.log('\nDeploying draft...')
-  run(`npx wrangler deploy --config wrangler-draft.jsonc`)
-
-  console.log(`\n✅ Draft deployed!`)
-  console.log(`   ${url}`)
 }
 
-main().catch((err) => {
-  console.error(err)
-  process.exit(1)
+main().catch(error => {
+  console.error(error.message)
+  process.exitCode = 1
 })

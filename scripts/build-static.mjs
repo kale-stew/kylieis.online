@@ -12,6 +12,7 @@ import { ProjectsPage } from '../src/pages/ProjectsPage.js'
 import { PROJECTS, METADATA } from '../src/content.js'
 import { generateOgImages } from './generate-og-images.mjs'
 import { getPhotos } from '../src/lib/photos-api.js'
+import { resetBuildOutput } from './lib/build-output.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -64,7 +65,7 @@ async function refreshProfilePhoto() {
 
 async function main() {
   console.log('Building static site...')
-  fs.mkdirSync(OUT_DIR, { recursive: true })
+  resetBuildOutput(ROOT)
 
   // Write HTML helper
   function writeHtml(name, html) {

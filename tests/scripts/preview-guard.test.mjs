@@ -1,0 +1,41 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { assertSharedPreviewSafe } from '../../scripts/lib/preview-guard.mjs'
+import { makeTaskTemp } from '../../scripts/lib/temp-dir.mjs'
+
+test('shared preview guard against real git state', t => {
+  const temp = makeTaskTemp('kio-guard-test-')
+  t.after(() => fs.rmSync(temp, { recursive: true }))
+  const git = (...args) => execFileSync('git', args, {
+    cwd: temp, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com' },
+  }).trim()
+  git('init', '--initial-branch=main')
+  fs.mkdirSync(path.join(temp, 'content'))
+  const post = path.join(temp, 'content/post.md')
+  fs.writeFileSync(post, 'published fixture\n')
+  git('add', '.')
+  git('commit', '-m', 'initial fixture')
+  git('remote', 'add', 'origin', temp)
+  assert.doesNotThrow(() => assertSharedPreviewSafe(git))
+  git('switch', '-c', 'fix/test')
+  assert.doesNotThrow(() => assertSharedPreviewSafe(git))
+  fs.writeFileSync(post, 'unpublished fixture\n')
+  assert.throws(() => assertSharedPreviewSafe(git))
+  git('add', 'content/post.md')
+  assert.throws(() => assertSharedPreviewSafe(git))
+  fs.writeFileSync(post, 'published fixture\n')
+  git('add', 'content/post.md')
+  assert.doesNotThrow(() => assertSharedPreviewSafe(git))
+  const untracked = path.join(temp, 'content/untracked.md')
+  fs.writeFileSync(untracked, 'untracked fixture\n')
+  assert.throws(() => assertSharedPreviewSafe(git), /untracked content/)
+  fs.writeFileSync(path.join(temp, '.gitignore'), 'content/untracked.md\n')
+  assert.throws(() => assertSharedPreviewSafe(git), /untracked content/)
+  fs.unlinkSync(untracked)
+  git('remote', 'set-url', 'origin', path.join(temp, 'missing'))
+  assert.throws(() => assertSharedPreviewSafe(git))
+})

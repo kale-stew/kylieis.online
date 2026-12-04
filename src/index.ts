@@ -6,6 +6,11 @@ import { ogRoutes } from './routes/og'
 
 const app = new Hono<{ Bindings: Env }>()
 
+app.use('*', async (c, next) => {
+  await next()
+  c.header('x-kio-origin', '1')
+})
+
 app.route('/api', apiRoutes)
 app.route('/', dynamicRoutes)
 app.route('/og', ogRoutes)
