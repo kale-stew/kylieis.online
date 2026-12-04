@@ -1,9 +1,12 @@
 import { assertIsolatedWorker } from './draft-name.mjs'
 
+// Wrangler reports version ids as UUIDs; the version hostname uses the first 8 hex chars.
+const VERSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
 export function newestVersionId(versions) {
   if (!Array.isArray(versions) || versions.length === 0) throw new Error('no worker versions returned')
   for (const version of versions) {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(version.id) ||
+    if (!VERSION_ID.test(version.id) ||
         !Number.isFinite(Date.parse(version.metadata?.created_on))) {
       throw new Error('invalid worker version metadata')
     }
@@ -22,9 +25,9 @@ function isAccessLogin(response, hostname) {
     /^Cloudflare-Access(?:\s|$)/i.test(response.headers.get('www-authenticate') || '')
 }
 
-export async function verifyDraftGate({ name, versionId, postPath, assetPath, fetchImpl = fetch }) {
+export async function verifyDraftGate({ name, versionId, postPath, assetPath, fetchImpl = fetch, timeoutMs = 15_000 }) {
   assertIsolatedWorker(name)
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(versionId)) throw new Error('invalid version id')
+  if (!VERSION_ID.test(versionId)) throw new Error('invalid version id')
   if (!postPath?.startsWith('/writing/') || !assetPath?.startsWith('/styles/')) {
     throw new Error('a built post and static stylesheet are required')
   }
@@ -34,10 +37,15 @@ export async function verifyDraftGate({ name, versionId, postPath, assetPath, fe
   for (const host of [hostname, versionHost]) {
     for (const pathname of paths) {
       const url = `https://${host}${pathname}`
-      const response = await fetchImpl(url, {
-        redirect: 'manual', credentials: 'omit', cache: 'no-store',
-        signal: AbortSignal.timeout(15_000),
-      })
+      let response
+      try {
+        response = await fetchImpl(url, {
+          redirect: 'manual', credentials: 'omit', cache: 'no-store',
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+      } catch (error) {
+        throw new Error(`request failed: ${url} (${error?.message || error})`, { cause: error })
+      }
       try {
         if (response.headers.has('x-kio-origin')) throw new Error(`origin canary exposed: ${url}`)
         if (host === hostname) {

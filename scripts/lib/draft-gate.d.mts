@@ -5,4 +5,5 @@ export function verifyDraftGate(options: {
   postPath: string
   assetPath: string
   fetchImpl?: typeof fetch
+  timeoutMs?: number
 }): Promise<void>

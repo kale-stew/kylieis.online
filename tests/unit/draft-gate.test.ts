@@ -78,7 +78,15 @@ describe('draft gate', () => {
     const fetchImpl = safeFetch()
     for (let i = 0; i < index; i++) fetchImpl.mockResolvedValueOnce(challenge())
     fetchImpl.mockRejectedValueOnce(new TypeError('network failed'))
-    await expect(verifyDraftGate({ ...options, fetchImpl })).rejects.toThrow('network failed')
+    await expect(verifyDraftGate({ ...options, fetchImpl })).rejects.toThrow(/^request failed: https:\/\/\S+ \(network failed\)$/)
+  })
+
+  it('passes the configured timeout and names the URL that timed out', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    const fetchImpl = safeFetch().mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'))
+    await expect(verifyDraftGate({ ...options, fetchImpl, timeoutMs: 30_000 })).rejects.toThrow(`request failed: https://${hostname}/ (The operation timed out.)`)
+    expect(timeout).toHaveBeenCalledWith(30_000)
+    timeout.mockRestore()
   })
 
   it('rejects oversized version response bodies', async () => {
